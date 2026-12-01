@@ -1,55 +1,79 @@
+import {
+  createProductCard,
+  getProducts,
+  normalizeProduct,
+  searchProducts,
+} from '../../scripts/products.js';
+
 export default async function decorate(block) {
-  const url = block.textContent.trim();
+  const initialQuery = new URLSearchParams(window.location.search).get('q') || '';
+  block.replaceChildren();
 
-  if (!url) {
-    block.innerHTML = '<p>No search index configured.</p>';
-    return;
-  }
+  const wrapper = document.createElement('div');
+  wrapper.className = 'fashion-search';
 
-  try {
-    const response = await fetch(url);
-    const json = await response.json();
+  const heading = document.createElement('h1');
+  heading.textContent = 'Search products';
 
-    block.innerHTML = `
-      <div class="fashion-search">
-        <input
-          type="text"
-          id="fashion-search-input"
-          placeholder="Search for products, brands and more"
-        />
-        <div id="fashion-search-results"></div>
-      </div>
-    `;
+  const form = document.createElement('form');
+  form.className = 'fashion-search-form';
+  form.action = '/search';
+  form.method = 'get';
 
-    const input = block.querySelector('#fashion-search-input');
-    const results = block.querySelector('#fashion-search-results');
-    const data = Array.isArray(json.data) ? json.data : [];
+  const input = document.createElement('input');
+  input.type = 'search';
+  input.name = 'q';
+  input.value = initialQuery;
+  input.placeholder = 'Search products, brands and categories';
+  input.setAttribute('aria-label', 'Search products, brands and categories');
+  form.append(input);
 
-    const renderResults = (query) => {
-      const q = query.toLowerCase().trim();
-      if (!q) {
-        results.innerHTML = '';
+  const results = document.createElement('div');
+  results.className = 'search-results';
+  results.setAttribute('role', 'region');
+  results.setAttribute('aria-label', 'Search results');
+  results.setAttribute('aria-live', 'polite');
+
+  wrapper.append(heading, form, results);
+  block.append(wrapper);
+
+  let latestSearch = 0;
+  const renderResults = async (query) => {
+    const requestId = latestSearch + 1;
+    latestSearch = requestId;
+    const normalizedQuery = query.trim();
+    results.replaceChildren();
+    results.setAttribute('role', 'region');
+
+    if (!normalizedQuery) {
+      results.textContent = 'Enter a product name, brand, or category to search.';
+      return;
+    }
+
+    try {
+      const rows = await getProducts();
+      if (requestId !== latestSearch) return;
+
+      const products = rows.map(normalizeProduct).filter(Boolean);
+      const matches = searchProducts(products, normalizedQuery);
+      if (!matches.length) {
+        results.textContent = 'No products found. Try another search.';
         return;
       }
-      const filtered = data.filter((item) => (item.title || '').toLowerCase().includes(q));
-      results.innerHTML = filtered.length
-        ? filtered.map((item) => `
-        <a href="${item.path || '#'}" class="search-result">
-          <strong>${item.title || ''}</strong><br>
-          ${item.description || ''}
-        </a>
-      `).join('')
-        : '<p class="search-result">No results found.</p>';
-    };
 
-    input.addEventListener('input', () => renderResults(input.value));
-
-    const initialQuery = new URLSearchParams(window.location.search).get('q');
-    if (initialQuery) {
-      input.value = initialQuery;
-      renderResults(initialQuery);
+      const grid = document.createElement('div');
+      grid.className = 'search-results-grid';
+      matches.forEach((product) => grid.append(createProductCard(product)));
+      results.replaceChildren(grid);
+    } catch (error) {
+      if (requestId !== latestSearch) return;
+      // eslint-disable-next-line no-console
+      console.error('Unable to search the product catalog', error);
+      results.textContent = 'Search is temporarily unavailable. Please try again later.';
+      results.setAttribute('role', 'alert');
     }
-  } catch (e) {
-    block.innerHTML = `<p>Search error: ${e.message}</p>`;
-  }
+  };
+
+  input.addEventListener('input', () => renderResults(input.value));
+  await renderResults(initialQuery);
 }

@@ -1,10 +1,68 @@
+const DEFAULT_SLIDE_LINKS = [
+  { href: '/women', label: 'Shop festive styles' },
+  { href: '/men', label: "Shop men's athleisure" },
+  { href: '/women', label: "Shop women's new-season styles" },
+  { href: '/beauty', label: 'Shop beauty products' },
+];
+
+function deferSlideImages(slide) {
+  const picture = slide.querySelector('.carousel-slide-image picture');
+  if (!picture) return;
+
+  picture.querySelectorAll('source[srcset]').forEach((source) => {
+    source.dataset.srcset = source.getAttribute('srcset');
+    source.removeAttribute('srcset');
+  });
+
+  const image = picture.querySelector('img');
+  if (!image) return;
+  if (image.hasAttribute('src')) {
+    image.dataset.src = image.getAttribute('src');
+    image.removeAttribute('src');
+  }
+  if (image.hasAttribute('srcset')) {
+    image.dataset.srcset = image.getAttribute('srcset');
+    image.removeAttribute('srcset');
+  }
+  image.loading = 'lazy';
+  picture.dataset.deferred = 'true';
+}
+
+function loadSlideImages(slide) {
+  const picture = slide.querySelector('.carousel-slide-image picture');
+  if (!picture || picture.dataset.deferred !== 'true') return;
+
+  picture.querySelectorAll('source[data-srcset]').forEach((source) => {
+    source.setAttribute('srcset', source.dataset.srcset);
+    delete source.dataset.srcset;
+  });
+
+  const image = picture.querySelector('img');
+  if (image) {
+    image.loading = 'eager';
+    if (image.dataset.srcset) {
+      image.setAttribute('srcset', image.dataset.srcset);
+      delete image.dataset.srcset;
+    }
+    if (image.dataset.src) {
+      image.setAttribute('src', image.dataset.src);
+      delete image.dataset.src;
+    }
+  }
+  delete picture.dataset.deferred;
+}
+
 function updateActiveSlide(slide) {
   const block = slide.closest('.carousel');
   const slideIndex = Number(slide.dataset.slideIndex);
+  const slides = [...block.querySelectorAll('.carousel-slide')];
 
   block.dataset.activeSlide = slideIndex;
+  loadSlideImages(slide);
+  const nextSlide = slides[(slideIndex + 1) % slides.length];
+  if (nextSlide && nextSlide !== slide) loadSlideImages(nextSlide);
 
-  block.querySelectorAll('.carousel-slide').forEach((item, index) => {
+  slides.forEach((item, index) => {
     item.setAttribute('aria-hidden', index !== slideIndex);
 
     item.querySelectorAll('a').forEach((link) => {
@@ -15,17 +73,6 @@ function updateActiveSlide(slide) {
       }
     });
   });
-
-  block.querySelectorAll('.carousel-slide-indicator button')
-    .forEach((button, index) => {
-      if (index === slideIndex) {
-        button.disabled = true;
-        button.setAttribute('aria-current', 'true');
-      } else {
-        button.disabled = false;
-        button.removeAttribute('aria-current');
-      }
-    });
 }
 
 function showSlide(block, slideIndex = 0) {
@@ -53,38 +100,7 @@ function showSlide(block, slideIndex = 0) {
   });
 }
 
-function bindEvents(block) {
-  const indicators = block.querySelectorAll('.carousel-slide-indicator button');
-
-  indicators.forEach((button) => {
-    button.addEventListener('click', (event) => {
-      const slide = Number(event.currentTarget.parentElement.dataset.targetSlide);
-
-      showSlide(block, slide);
-    });
-  });
-
-  const prev = block.querySelector('.slide-prev');
-  const next = block.querySelector('.slide-next');
-
-  if (prev) {
-    prev.addEventListener('click', () => {
-      showSlide(
-        block,
-        Number(block.dataset.activeSlide) - 1,
-      );
-    });
-  }
-
-  if (next) {
-    next.addEventListener('click', () => {
-      showSlide(
-        block,
-        Number(block.dataset.activeSlide) + 1,
-      );
-    });
-  }
-
+function observeSlides(block) {
   const observer = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
@@ -103,15 +119,22 @@ function bindEvents(block) {
   });
 }
 
-function createSlide(row, slideIndex, carouselId) {
+function createSlide(row, slideIndex, slideCount, carouselId) {
   const slide = document.createElement('li');
 
   slide.classList.add('carousel-slide');
+  slide.setAttribute('role', 'group');
+  slide.setAttribute('aria-roledescription', 'slide');
+  slide.setAttribute('aria-label', `Slide ${slideIndex + 1} of ${slideCount}`);
   slide.dataset.slideIndex = slideIndex;
 
   slide.id = `carousel-${carouselId}-slide-${slideIndex}`;
 
   row.querySelectorAll(':scope > div').forEach((column, index) => {
+    const hasContent = column.textContent.trim()
+      || column.querySelector('img, picture, video, iframe, canvas, svg');
+    if (!hasContent) return;
+
     column.classList.add(
       `carousel-slide-${index === 0 ? 'image' : 'content'}`,
     );
@@ -119,7 +142,42 @@ function createSlide(row, slideIndex, carouselId) {
     slide.append(column);
   });
 
+  const image = slide.querySelector('.carousel-slide-image img');
+  if (slideIndex === 0 && image) {
+    image.loading = 'eager';
+    image.fetchPriority = 'high';
+  } else {
+    deferSlideImages(slide);
+  }
+
   return slide;
+}
+
+function makeSlideImageClickable(slide, slideIndex) {
+  const picture = slide.querySelector('.carousel-slide-image picture');
+  if (!picture) return;
+
+  const authoredImageLink = picture.closest('a[href]');
+  const authoredContentLink = slide.querySelector('.carousel-slide-content a[href]');
+  const fallback = DEFAULT_SLIDE_LINKS[slideIndex];
+  const href = authoredImageLink?.href || authoredContentLink?.href || fallback?.href;
+
+  if (!href) return;
+
+  const link = authoredImageLink || document.createElement('a');
+  if (!authoredImageLink) {
+    picture.replaceWith(link);
+    link.append(picture);
+  }
+
+  link.classList.add('carousel-slide-image-link');
+  link.href = href;
+  if (!link.textContent.trim() && !picture.querySelector('img')?.alt) {
+    link.setAttribute(
+      'aria-label',
+      authoredContentLink?.textContent.trim() || fallback?.label || 'Shop this collection',
+    );
+  }
 }
 
 let carouselId = 0;
@@ -131,14 +189,13 @@ export default function decorate(block) {
 
   const rows = [...block.querySelectorAll(':scope > div')];
 
-  const isSingleSlide = rows.length <= 1;
-
   block.setAttribute('role', 'region');
 
   block.setAttribute(
     'aria-roledescription',
     'Carousel',
   );
+  block.setAttribute('aria-label', 'Featured collections and promotions');
 
   const container = document.createElement('div');
   container.classList.add('carousel-slides-container');
@@ -147,9 +204,9 @@ export default function decorate(block) {
   slidesWrapper.classList.add('carousel-slides');
 
   rows.forEach((row, index) => {
-    slidesWrapper.append(
-      createSlide(row, index, carouselId),
-    );
+    const slide = createSlide(row, index, rows.length, carouselId);
+    makeSlideImageClickable(slide, index);
+    slidesWrapper.append(slide);
 
     row.remove();
   });
@@ -159,59 +216,8 @@ export default function decorate(block) {
   block.innerHTML = '';
   block.append(container);
 
-  if (!isSingleSlide) {
-    const indicatorsNav = document.createElement('nav');
-
-    indicatorsNav.setAttribute(
-      'aria-label',
-      'Carousel slide controls',
-    );
-
-    const indicators = document.createElement('ol');
-    indicators.className = 'carousel-slide-indicators';
-
-    rows.forEach((_, index) => {
-      const indicator = document.createElement('li');
-
-      indicator.className = 'carousel-slide-indicator';
-      indicator.dataset.targetSlide = index;
-
-      indicator.innerHTML = `
-        <button
-          type="button"
-          aria-label="Slide ${index + 1}">
-        </button>
-      `;
-
-      indicators.append(indicator);
-    });
-
-    indicatorsNav.append(indicators);
-    block.append(indicatorsNav);
-
-    const navigation = document.createElement('div');
-    navigation.className = 'carousel-navigation-buttons';
-
-    navigation.innerHTML = `
-      <button
-        type="button"
-        class="slide-prev"
-        aria-label="Previous Slide">
-      </button>
-
-      <button
-        type="button"
-        class="slide-next"
-        aria-label="Next Slide">
-      </button>
-    `;
-
-    container.append(navigation);
-
-    bindEvents(block);
-  }
-
   block.dataset.activeSlide = 0;
+  observeSlides(block);
 
   const firstSlide = block.querySelector('.carousel-slide');
 
@@ -219,13 +225,26 @@ export default function decorate(block) {
     updateActiveSlide(firstSlide);
   }
 
-  // Optional Auto Play
-  setInterval(() => {
-    if (block.querySelectorAll('.carousel-slide').length > 1) {
-      showSlide(
-        block,
-        Number(block.dataset.activeSlide) + 1,
-      );
-    }
-  }, 5000);
+  const slides = block.querySelectorAll('.carousel-slide');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let autoplay;
+
+  const stopAutoplay = () => {
+    window.clearInterval(autoplay);
+    autoplay = undefined;
+  };
+
+  const startAutoplay = () => {
+    stopAutoplay();
+    if (reducedMotion.matches || slides.length < 2) return;
+    autoplay = window.setInterval(() => {
+      showSlide(block, Number(block.dataset.activeSlide) + 1);
+    }, 5000);
+  };
+
+  block.addEventListener('pointerenter', stopAutoplay, { once: true });
+  block.addEventListener('pointerdown', stopAutoplay, { once: true });
+  block.addEventListener('focusin', stopAutoplay, { once: true });
+  reducedMotion.addEventListener('change', startAutoplay);
+  startAutoplay();
 }

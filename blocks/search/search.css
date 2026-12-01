@@ -1,39 +1,146 @@
-
-.fashion-search {
-  max-width: 700px;
-  margin: 40px auto;
-  position: relative;
+.search .fashion-search {
+  max-width: 1200px;
+  margin: 32px auto;
 }
 
-.fashion-search input {
+.search .fashion-search h1 {
+  margin: 0 0 20px;
+  color: #282c3f;
+  font-size: 28px;
+}
+
+.search .fashion-search-form {
+  margin-bottom: 24px;
+}
+
+.search .fashion-search-form input {
+  box-sizing: border-box;
   width: 100%;
   padding: 14px 18px;
-  border: 1px solid #ddd;
+  border: 1px solid #d4d5d9;
   border-radius: 4px;
   background: #f5f5f6;
-  font-size: 16px;
-}
-
-#fashion-search-results {
-  margin-top: 10px;
-  background: white;
-  border-radius: 4px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0,0,0,.12);
-}
-
-.search-result {
-  display: block;
-  padding: 15px;
-  border-bottom: 1px solid #eee;
-  text-decoration: none;
   color: #282c3f;
+  font: inherit;
 }
 
-.search-result:hover {
-  background: #fff4f7;
+.search .search-results {
+  color: #535766;
 }
 
-.search-result strong {
-  color: #ff3f6c;
+.search .search-results-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.search .commerce-product-card {
+  overflow: hidden;
+  border: 1px solid #eaeaec;
+  border-radius: 6px;
+  background: #fff;
+  transition: box-shadow 180ms ease, transform 180ms ease;
+}
+
+.search .commerce-product-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 8px 22px rgb(40 44 63 / 12%);
+}
+
+.search .commerce-product-card-link {
+  display: block;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+.search .commerce-product-card-media {
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  background: #f5f5f6;
+}
+
+.search .commerce-product-card-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 220ms ease;
+}
+
+.search .commerce-product-card:hover .commerce-product-card-media img {
+  transform: scale(1.03);
+}
+
+.search .commerce-product-card-details {
+  padding: 14px;
+}
+
+.search .commerce-product-card-brand {
+  margin: 0 0 4px;
+  color: #282c3f;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.search .commerce-product-card-title {
+  margin: 0 0 8px;
+  overflow: hidden;
+  color: #535766;
+  font-size: 14px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.search .commerce-product-card-pricing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+  color: #282c3f;
+  font-size: 14px;
+}
+
+.search .commerce-product-card-pricing del {
+  color: #7e818c;
+  font-size: 12px;
+}
+
+.search .commerce-product-card-discount {
+  color: #ff905a;
+  font-size: 12px;
+}
+
+.search .commerce-product-card-rating {
+  display: inline-block;
+  margin: 9px 0 0;
+  padding: 3px 7px;
+  border: 1px solid #eaeaec;
+  border-radius: 3px;
+  color: #282c3f;
+  font-size: 12px;
+}
+
+@media (width <= 1000px) {
+  .search .search-results-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (width <= 700px) {
+  .search .search-results-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .search .commerce-product-card-details {
+    padding: 10px;
+  }
+}
+
+@media (width <= 360px) {
+  .search .search-results-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

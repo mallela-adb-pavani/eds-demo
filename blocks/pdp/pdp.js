@@ -1,16 +1,36 @@
+import {
+  createProductCard,
+  getProducts,
+  normalizeProduct,
+  normalizeProductPath,
+} from '../../scripts/products.js';
+
 const CART_KEY = 'fashionhub-cart';
 const WISHLIST_KEY = 'fashionhub-wishlist';
 
 function readStorage(key) {
   try {
-    return JSON.parse(localStorage.getItem(key)) || [];
+    const value = JSON.parse(localStorage.getItem(key));
+    return Array.isArray(value) ? value : [];
   } catch {
     return [];
   }
 }
 
 function writeStorage(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    if (key === CART_KEY) {
+      window.dispatchEvent(new CustomEvent('fashionhub:cart-updated'));
+    } else if (key === WISHLIST_KEY) {
+      window.dispatchEvent(new CustomEvent('fashionhub:wishlist-updated'));
+    }
+    return true;
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error(`Unable to save ${key}`, error);
+    return false;
+  }
 }
 
 function parsePrice(text) {
@@ -27,7 +47,7 @@ function getProductData(block) {
     .filter((item) => Boolean(item.src));
 
   const text = block.textContent || '';
-  const nameEl = block.querySelector('h1, h2, h3, h4, strong');
+  const nameEl = block.querySelector('h1, h2, h3') || block.querySelector('p, h4, strong');
   const name = nameEl ? nameEl.textContent.trim() : 'Product';
 
   const prices = [...text.matchAll(/₹\s*[\d,]+(?:\.\d{1,2})?/g)].map((match) => match[0]);
@@ -45,12 +65,18 @@ function getProductData(block) {
     : ['S', 'M', 'L', 'XL'];
 
   const paragraphs = [...block.querySelectorAll('p')]
-    .map((p) => p.textContent.trim())
+    .map((p) => (p.innerText || p.textContent).replace(/\s+/g, ' ').trim())
     .filter((p) => p
       && !/^sizes?\s*:/i.test(p)
       && !/^seller\s*:/i.test(p)
       && !/^inclusive of all taxes$/i.test(p)
       && !/^₹\s*[\d,]+/i.test(p)
+      && !/^MRP\s*₹/i.test(p)
+      && !/^\d{1,2}\s*%\s*off$/i.test(p)
+      && !/^select size\b/i.test(p)
+      && !/^delivery options\b/i.test(p)
+      && !/^✓/.test(p)
+      && !/\b[0-5](?:\.\d)?\s*[|·-]\s*[\d,.]+k?\s*ratings?\b/i.test(p)
       && p !== name
       && p !== priceText
       && p !== mrpText);
@@ -63,6 +89,8 @@ function getProductData(block) {
   return {
     id,
     name,
+    brand: 'FashionHub',
+    category: '',
     price,
     priceText,
     mrpText,
@@ -78,8 +106,153 @@ function getProductData(block) {
   };
 }
 
-export default function decorate(block) {
-  const product = getProductData(block);
+function getAuthoredProductSections(block, description) {
+  return [...block.querySelectorAll('h4')].map((heading) => {
+    const section = {
+      title: heading.textContent.trim(),
+      paragraphs: [],
+      lists: [],
+    };
+    let sibling = heading.nextElementSibling;
+
+    while (sibling && sibling.tagName !== 'H4') {
+      if (sibling.tagName === 'P') {
+        const text = (sibling.innerText || sibling.textContent).replace(/\s+/g, ' ').trim();
+        if (text && text !== description) section.paragraphs.push(text);
+      } else if (sibling.matches('ul, ol')) {
+        const items = [...sibling.querySelectorAll('li')]
+          .map((item) => item.textContent.trim())
+          .filter(Boolean);
+        if (items.length) section.lists.push({ ordered: sibling.tagName === 'OL', items });
+      }
+      sibling = sibling.nextElementSibling;
+    }
+
+    return section;
+  }).filter((section) => section.paragraphs.length || section.lists.length);
+}
+
+function appendAuthoredProductSections(block, sections) {
+  if (!sections.length) return;
+
+  const container = document.createElement('div');
+  container.className = 'pdp-product-info';
+
+  sections.forEach((sectionData) => {
+    const section = document.createElement('section');
+    section.className = 'pdp-info-section';
+
+    const heading = document.createElement('h2');
+    heading.textContent = sectionData.title;
+    section.append(heading);
+
+    sectionData.paragraphs.forEach((text) => {
+      const paragraph = document.createElement('p');
+      paragraph.textContent = text;
+      section.append(paragraph);
+    });
+
+    sectionData.lists.forEach((listData) => {
+      const list = document.createElement(listData.ordered ? 'ol' : 'ul');
+      listData.items.forEach((text) => {
+        const item = document.createElement('li');
+        item.textContent = text;
+        list.append(item);
+      });
+      section.append(list);
+    });
+
+    container.append(section);
+  });
+
+  block.append(container);
+}
+
+async function appendRelatedProducts(block, product, rows) {
+  const section = document.createElement('section');
+  section.className = 'pdp-related';
+
+  const heading = document.createElement('h2');
+  heading.textContent = 'Related Products';
+  section.append(heading);
+
+  const grid = document.createElement('div');
+  grid.className = 'pdp-related-grid';
+
+  try {
+    const productRows = rows || await getProducts();
+    const normalized = productRows.map(normalizeProduct).filter(Boolean);
+    const currentProduct = normalized.find(
+      (item) => item.id.toLowerCase() === String(product.id).toLowerCase(),
+    );
+    const category = product.category || (currentProduct && currentProduct.category);
+    const related = category
+      ? normalized.filter((item) => item.category === category
+        && item.id.toLowerCase() !== String(product.id).toLowerCase()).slice(0, 4)
+      : [];
+
+    if (related.length) {
+      related.forEach((item) => grid.append(createProductCard(item)));
+      section.append(grid);
+    } else {
+      const message = document.createElement('p');
+      message.className = 'pdp-related-message';
+      message.textContent = 'No related products found.';
+      section.append(message);
+    }
+  } catch (error) {
+    // eslint-disable-next-line no-console
+    console.error('Unable to load related products', error);
+    const message = document.createElement('p');
+    message.className = 'pdp-related-message pdp-related-error';
+    message.setAttribute('role', 'alert');
+    message.textContent = 'Related products could not be loaded.';
+    section.append(message);
+  }
+
+  block.append(section);
+}
+
+export default async function decorate(block) {
+  const search = new URLSearchParams(window.location.search);
+  const requestedId = search.get('id');
+  const hasProductId = requestedId !== null;
+  let productRows = null;
+  let product;
+
+  if (hasProductId) {
+    try {
+      productRows = await getProducts();
+      const requestedPath = normalizeProductPath(requestedId).toLowerCase();
+      const requestedSlug = requestedPath.split('/').filter(Boolean).pop()
+        || requestedId.trim().toLowerCase();
+      const row = productRows.find((item) => {
+        const productRow = normalizeProduct(item);
+        if (!productRow) return false;
+        return productRow.id.toLowerCase() === requestedSlug
+          || productRow.id.toLowerCase() === requestedId.trim().toLowerCase()
+          || productRow.path.toLowerCase() === requestedPath;
+      });
+      if (!row) throw new Error(`No product found for id "${requestedId}"`);
+      product = normalizeProduct(row);
+      if (!product) throw new Error(`Product "${requestedId}" is missing a slug`);
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('Unable to load the requested product', error);
+      const message = document.createElement('p');
+      message.className = 'pdp-error';
+      message.setAttribute('role', 'alert');
+      message.textContent = 'This product could not be loaded. Please try again later.';
+      block.replaceChildren(message);
+      return;
+    }
+  } else {
+    product = getProductData(block);
+  }
+
+  const authoredSections = hasProductId
+    ? []
+    : getAuthoredProductSections(block, product.description);
   block.innerHTML = '';
 
   const wrapper = document.createElement('div');
@@ -105,7 +278,7 @@ export default function decorate(block) {
 
   const brand = document.createElement('p');
   brand.className = 'pdp-brand';
-  brand.textContent = 'FashionHub';
+  brand.textContent = product.brand || 'FashionHub';
 
   const title = document.createElement('h1');
   title.textContent = product.name;
@@ -114,7 +287,18 @@ export default function decorate(block) {
   if (product.rating) {
     const rating = document.createElement('p');
     rating.className = 'pdp-rating';
-    rating.innerHTML = `<strong>${product.rating} <span aria-hidden="true">★</span></strong><span>${product.ratingCount} Ratings</span>`;
+    const score = document.createElement('strong');
+    score.append(document.createTextNode(`${product.rating} `));
+    const star = document.createElement('span');
+    star.setAttribute('aria-hidden', 'true');
+    star.textContent = '★';
+    score.append(star);
+    rating.append(score);
+    if (product.ratingCount) {
+      const count = document.createElement('span');
+      count.textContent = `${product.ratingCount} Ratings`;
+      rating.append(count);
+    }
     details.append(rating);
   }
 
@@ -153,6 +337,16 @@ export default function decorate(block) {
   description.textContent = product.description;
   details.append(description);
 
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'button primary pdp-add';
+  addBtn.disabled = true;
+  addBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l1 13H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Add to Bag';
+
+  const msg = document.createElement('p');
+  msg.className = 'pdp-message';
+  msg.setAttribute('aria-live', 'polite');
+
   const sizeWrap = document.createElement('div');
   sizeWrap.className = 'pdp-sizes';
 
@@ -174,14 +368,31 @@ export default function decorate(block) {
 
   const sizeOptions = document.createElement('div');
   sizeOptions.className = 'pdp-size-options';
-  let selectedSize = product.sizes[0];
+  let selectedSize = '';
+  const isSelectedItemInBag = () => {
+    const bagItems = readStorage(CART_KEY).filter((item) => item.id === product.id);
+    return selectedSize
+      ? bagItems.some((item) => item.size === selectedSize)
+      : bagItems.length > 0;
+  };
+  const updateAddButton = () => {
+    const isInBag = isSelectedItemInBag();
+    addBtn.disabled = !isInBag && !selectedSize;
+    addBtn.setAttribute('aria-label', isInBag ? 'Go to bag' : 'Add to bag');
+    addBtn.innerHTML = isInBag
+      ? '<span>Go to Bag</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l1 13H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Add to Bag';
+  };
 
-  product.sizes.forEach((size, i) => {
+  updateAddButton();
+
+  product.sizes.forEach((size) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `pdp-size${i === 0 ? ' selected' : ''}`;
-    btn.setAttribute('aria-pressed', String(i === 0));
-    btn.innerHTML = `<strong>${size}</strong><span>${product.priceText}</span>`;
+    btn.className = 'pdp-size';
+    btn.setAttribute('aria-label', `Select size ${size}`);
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = size;
     btn.addEventListener('click', () => {
       selectedSize = size;
       sizeOptions.querySelectorAll('.pdp-size').forEach((b) => {
@@ -190,18 +401,21 @@ export default function decorate(block) {
       });
       btn.classList.add('selected');
       btn.setAttribute('aria-pressed', 'true');
+      updateAddButton();
+      msg.textContent = `Size ${size} selected.`;
     });
     sizeOptions.append(btn);
   });
+  if (!product.sizes.length) {
+    const unavailable = document.createElement('p');
+    unavailable.className = 'pdp-size-unavailable';
+    unavailable.textContent = 'Size options are unavailable for this product.';
+    sizeOptions.append(unavailable);
+  }
   sizeWrap.append(sizeHeader, sizeGuide, sizeOptions);
 
   const actions = document.createElement('div');
   actions.className = 'pdp-actions';
-
-  const addBtn = document.createElement('button');
-  addBtn.type = 'button';
-  addBtn.className = 'button primary pdp-add';
-  addBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l1 13H5L6 8Zm3 0V6a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Add to Bag';
 
   const initialWishlist = readStorage(WISHLIST_KEY);
   const isInitiallyWishlisted = initialWishlist.some((item) => item.id === product.id);
@@ -214,10 +428,6 @@ export default function decorate(block) {
     ? '<span aria-hidden="true">♥</span> Wishlisted'
     : '<span aria-hidden="true">♡</span> Wishlist';
 
-  const msg = document.createElement('p');
-  msg.className = 'pdp-message';
-  msg.setAttribute('aria-live', 'polite');
-
   wishlistBtn.addEventListener('click', () => {
     const wishlist = readStorage(WISHLIST_KEY);
     const existsIndex = wishlist.findIndex((item) => item.id === product.id);
@@ -226,17 +436,24 @@ export default function decorate(block) {
     if (added) {
       wishlist.push({
         id: product.id,
+        brand: product.brand,
+        category: product.category,
         name: product.name,
         price: product.price,
         priceText: product.priceText,
+        mrp: product.mrp || 0,
         image: product.image,
+        sizes: product.sizes,
         url: product.url,
       });
     } else {
       wishlist.splice(existsIndex, 1);
     }
 
-    writeStorage(WISHLIST_KEY, wishlist);
+    if (!writeStorage(WISHLIST_KEY, wishlist)) {
+      msg.textContent = 'Your wishlist could not be updated. Please try again.';
+      return;
+    }
     wishlistBtn.setAttribute('aria-pressed', String(added));
     wishlistBtn.innerHTML = added
       ? '<span aria-hidden="true">♥</span> Wishlisted'
@@ -244,24 +461,46 @@ export default function decorate(block) {
   });
 
   addBtn.addEventListener('click', () => {
+    if (isSelectedItemInBag()) {
+      window.location.assign('/cart');
+      return;
+    }
+    if (!selectedSize) {
+      msg.textContent = 'Please select a size before adding this item to your bag.';
+      return;
+    }
     const cart = readStorage(CART_KEY);
     const existing = cart.find((item) => item.id === product.id && item.size === selectedSize);
     if (existing) {
-      existing.qty += 1;
+      existing.qty = (Number(existing.qty) || 1) + 1;
+      if (!existing.mrp && product.mrp) existing.mrp = product.mrp;
     } else {
       cart.push({
         id: product.id,
+        brand: product.brand,
+        category: product.category,
         name: product.name,
         price: product.price,
         priceText: product.priceText,
+        mrp: product.mrp || 0,
         image: product.image,
+        sizes: product.sizes,
         size: selectedSize,
         qty: 1,
         url: product.url,
       });
     }
-    writeStorage(CART_KEY, cart);
-    msg.innerHTML = `Added ${product.name} (${selectedSize}) to bag. <a href="/cart">Go to Cart</a>`;
+    if (!writeStorage(CART_KEY, cart)) {
+      msg.textContent = 'This item could not be added to your bag. Please try again.';
+      return;
+    }
+    updateAddButton();
+    msg.textContent = `Added to your bag in size ${selectedSize}.`;
+  });
+
+  window.addEventListener('fashionhub:cart-updated', updateAddButton);
+  window.addEventListener('storage', (event) => {
+    if (event.key === CART_KEY) updateAddButton();
   });
 
   actions.append(addBtn, wishlistBtn);
@@ -273,4 +512,6 @@ export default function decorate(block) {
   details.append(sizeWrap, actions, msg, seller);
   wrapper.append(gallery, details);
   block.append(wrapper);
+  appendAuthoredProductSections(block, authoredSections);
+  await appendRelatedProducts(block, product, productRows);
 }

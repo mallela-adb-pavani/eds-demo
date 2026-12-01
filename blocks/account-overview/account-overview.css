@@ -1,0 +1,120 @@
+.account-overview {
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.account-overview .account-overview-title {
+  margin: 0;
+  color: #282c3f;
+  font-size: 32px;
+}
+
+.account-overview .account-overview-intro {
+  margin: 8px 0 28px;
+  color: #535766;
+  line-height: 1.5;
+}
+
+.account-overview .account-overview-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.8fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.account-overview .account-overview-card {
+  box-sizing: border-box;
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+  border: 1px solid #eaeaec;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.account-overview .account-overview-card-title {
+  margin: 0 0 4px;
+  color: #282c3f;
+  font-size: 19px;
+}
+
+.account-overview .account-overview-name {
+  margin: 0;
+  color: #282c3f;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.account-overview .account-overview-email,
+.account-overview .account-overview-phone,
+.account-overview .account-overview-demo-note {
+  margin: 0;
+  color: #535766;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.account-overview .account-overview-demo-note {
+  padding-top: 8px;
+  color: #696b79;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.account-overview .account-overview-edit,
+.account-overview .account-overview-link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px;
+  border: 1px solid #eaeaec;
+  border-radius: 4px;
+  color: #282c3f;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.account-overview .account-overview-edit {
+  justify-content: center;
+  border-color: #c2184b;
+  background: #c2184b;
+  color: #fff;
+}
+
+.account-overview .account-overview-link::after {
+  content: '→';
+  color: #ff3f6c;
+  font-size: 18px;
+}
+
+.account-overview .account-overview-edit:hover {
+  border-color: #a80f3b;
+  background: #a80f3b;
+}
+
+.account-overview .account-overview-link:hover {
+  border-color: #ff3f6c;
+  color: #d92355;
+}
+
+.account-overview a:focus-visible {
+  outline: 3px solid #282c3f;
+  outline-offset: 3px;
+}
+
+@media (width <= 760px) {
+  .account-overview .account-overview-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-overview .account-overview-card {
+    padding: 18px;
+  }
+
+  .account-overview .account-overview-title {
+    font-size: 28px;
+  }
+}
