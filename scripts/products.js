@@ -74,7 +74,16 @@ export function getDiscountPercent(product) {
   return 0;
 }
 
-export function getProductUrl(slug) {
+export function getProductUrl(slug, category, path) {
+  const productPath = normalizeProductPath(path);
+  const categoryPrefix = `/products/${category}/`;
+  if (productPath.toLowerCase().startsWith(categoryPrefix)
+    && normalizeSlug('', productPath) === slug.toLowerCase()) {
+    return productPath;
+  }
+  if (category && slug) {
+    return `${categoryPrefix}${encodeURIComponent(slug)}`;
+  }
   return `/product?id=${encodeURIComponent(slug)}`;
 }
 
@@ -142,7 +151,7 @@ export function normalizeProduct(row) {
     images,
     image: images.length ? images[0].src : '',
     path,
-    url: getProductUrl(slug),
+    url: getProductUrl(slug, category, path),
   };
 }
 
@@ -156,7 +165,22 @@ export function getProducts() {
       .then((index) => {
         const rows = Array.isArray(index) ? index : index && index.data;
         if (!Array.isArray(rows)) throw new Error('Product query-index does not contain a data array');
-        return rows.filter((row) => normalizeProduct(row));
+        const products = new Map();
+        rows.forEach((row) => {
+          const product = normalizeProduct(row);
+          if (!product) return;
+
+          const key = `${product.category}/${product.slug}`;
+          const existing = products.get(key);
+          const canonicalPath = `/products/${product.category}/${product.slug}`;
+          const isCanonicalPath = product.path.toLowerCase() === canonicalPath;
+          const existingIsCanonical = existing
+            && existing.product.path.toLowerCase() === canonicalPath;
+          if (!existing || (isCanonicalPath && !existingIsCanonical)) {
+            products.set(key, { row, product });
+          }
+        });
+        return [...products.values()].map(({ row }) => row);
       })
       .catch((error) => {
         productsPromise = null;

@@ -217,25 +217,30 @@ export default async function decorate(block) {
   const search = new URLSearchParams(window.location.search);
   const requestedId = search.get('id');
   const hasProductId = requestedId !== null;
+  const isProductPage = normalizeProductPath(window.location.pathname)
+    .toLowerCase()
+    .startsWith('/products/');
+  const usesIndexedProduct = hasProductId || isProductPage;
   let productRows = null;
   let product;
 
-  if (hasProductId) {
+  if (usesIndexedProduct) {
     try {
       productRows = await getProducts();
-      const requestedPath = normalizeProductPath(requestedId).toLowerCase();
-      const requestedSlug = requestedPath.split('/').filter(Boolean).pop()
-        || requestedId.trim().toLowerCase();
+      const requestedProduct = hasProductId ? requestedId : window.location.pathname;
+      const requestedPath = normalizeProductPath(requestedProduct).toLowerCase();
+      const requestedSlug = requestedPath.split('/').filter(Boolean).pop() || '';
       const row = productRows.find((item) => {
         const productRow = normalizeProduct(item);
         if (!productRow) return false;
+        if (isProductPage) return productRow.path.toLowerCase() === requestedPath;
         return productRow.id.toLowerCase() === requestedSlug
           || productRow.id.toLowerCase() === requestedId.trim().toLowerCase()
           || productRow.path.toLowerCase() === requestedPath;
       });
-      if (!row) throw new Error(`No product found for id "${requestedId}"`);
+      if (!row) throw new Error(`No product found for path "${requestedPath}"`);
       product = normalizeProduct(row);
-      if (!product) throw new Error(`Product "${requestedId}" is missing a slug`);
+      if (!product) throw new Error(`Product at "${requestedPath}" is missing a slug`);
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Unable to load the requested product', error);
@@ -250,7 +255,7 @@ export default async function decorate(block) {
     product = getProductData(block);
   }
 
-  const authoredSections = hasProductId
+  const authoredSections = usesIndexedProduct
     ? []
     : getAuthoredProductSections(block, product.description);
   block.innerHTML = '';
