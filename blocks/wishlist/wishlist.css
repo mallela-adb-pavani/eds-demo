@@ -1,0 +1,148 @@
+.wishlist .wishlist-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.wishlist .wishlist-heading h1 {
+  margin: 0;
+  font-size: 30px;
+}
+
+.wishlist .wishlist-heading p {
+  margin: 0;
+  color: #696b79;
+  font-size: 14px;
+}
+
+.wishlist .wishlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+.wishlist .wishlist-message {
+  margin: 16px 0 0;
+  color: #b42318;
+  font-size: 14px;
+}
+
+.wishlist .wishlist-card {
+  overflow: hidden;
+  border: 1px solid #eaeaec;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.wishlist .wishlist-media {
+  display: flex;
+  aspect-ratio: 3 / 4;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #f5f5f6;
+  color: #696b79;
+  font-size: 13px;
+}
+
+.wishlist .wishlist-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wishlist .wishlist-details {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.wishlist .wishlist-details h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.wishlist .wishlist-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.wishlist .wishlist-price del {
+  color: #696b79;
+  font-size: 13px;
+}
+
+.wishlist .wishlist-size-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wishlist .wishlist-size-label select {
+  min-width: 72px;
+  padding: 5px 8px;
+  border: 1px solid #d4d5d9;
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+}
+
+.wishlist .wishlist-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.wishlist .wishlist-add-button,
+.wishlist .wishlist-remove-button,
+.wishlist .wishlist-shop-link {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 11px 14px;
+  border: 1px solid #ff3f6c;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.wishlist .wishlist-add-button,
+.wishlist .wishlist-shop-link {
+  background: #ff3f6c;
+  color: #fff;
+}
+
+.wishlist .wishlist-remove-button {
+  background: #fff;
+  color: #ff3f6c;
+}
+
+.wishlist .wishlist-empty {
+  padding: 48px 20px;
+  border: 1px solid #eaeaec;
+  border-radius: 6px;
+  text-align: center;
+}
+
+.wishlist .wishlist-empty p {
+  margin: 0 0 20px;
+}
+
+.wishlist .wishlist-shop-link {
+  width: auto;
+  display: inline-block;
+}
+
+@media (width <= 600px) {
+  .wishlist .wishlist-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 4px;
+  }
+}

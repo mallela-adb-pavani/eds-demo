@@ -8,12 +8,37 @@
 }
 
 .cards > ul > li {
+  position: relative;
   border: 1px solid var(--border-color);
   border-radius: 8px;
   background-color: var(--background-color);
   overflow: hidden;
   box-shadow: 0 2px 10px rgb(40 44 63 / 6%);
   transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.cards .cards-card-link::after {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+
+.cards .cards-card-link-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: block;
+}
+
+.cards .cards-card-link-overlay:focus-visible {
+  outline: 3px solid var(--accent-color);
+  outline-offset: -3px;
+}
+
+.cards .cards-card-link:focus-visible::after {
+  outline: 3px solid var(--accent-color);
+  outline-offset: 3px;
 }
 
 .cards > ul > li:hover {
